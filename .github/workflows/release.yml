@@ -1,0 +1,70 @@
+name: Build and release VirtCam
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+concurrency:
+  group: virtcam-release
+  cancel-in-progress: false
+permissions:
+  contents: write
+jobs:
+  mac:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare optional Developer ID signing
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          P12: ${{ secrets.DEVELOPER_ID_P12 }}
+          PASSWORD: ${{ secrets.P12_PASSWORD }}
+          HOST: ${{ secrets.HOST_PROFILE }}
+          CAMERA: ${{ secrets.CAMERA_PROFILE }}
+        run: |
+          if [[ -z "$TEAM_ID" ]]; then exit 0; fi
+          set -eu
+          kc="$RUNNER_TEMP/signing.keychain-db"
+          key="$(openssl rand -hex 32)"
+          security create-keychain -p "$key" "$kc"
+          security unlock-keychain -p "$key" "$kc"
+          security list-keychains -d user -s "$kc" "$HOME/Library/Keychains/login.keychain-db"
+          echo "$P12" | base64 -D > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$kc" -P "$PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$key" "$kc"
+          echo "$HOST" | base64 -D > "$RUNNER_TEMP/host.profile"
+          echo "$CAMERA" | base64 -D > "$RUNNER_TEMP/camera.profile"
+          {
+            echo "TEAM_ID=$TEAM_ID"
+            echo "HOST_PROFILE=$RUNNER_TEMP/host.profile"
+            echo "CAMERA_PROFILE=$RUNNER_TEMP/camera.profile"
+            echo "SIGN_ID=$(security find-identity -v -p codesigning "$kc" | awk '/Developer ID Application/ {print $2; exit}')"
+          } >> "$GITHUB_ENV"
+      - run: scripts/build.sh
+      - name: Notarize and staple signed build
+        if: env.TEAM_ID != ''
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          xcrun notarytool submit build/VirtCam-macOS.zip --apple-id "$APPLE_ID" --team-id "$TEAM_ID" --password "$APP_PASSWORD" --wait
+          xcrun stapler staple build/VirtCam.app
+          rm build/VirtCam-macOS.zip
+          ditto -c -k --keepParent build/VirtCam.app build/VirtCam-macOS.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VirtCam-macOS
+          path: build/VirtCam-macOS.zip
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="build-$GITHUB_RUN_NUMBER"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then tag="$GITHUB_REF_NAME"; fi
+          notes="Requires macOS 14 or later. Unzip VirtCam.app and move it to Applications."
+          if [[ -z "${TEAM_ID:-}" ]]; then notes="$notes This ad-hoc build uses the separately installed OBS Virtual Camera. See the README for one-time setup."; fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" build/VirtCam-macOS.zip --clobber
+          else
+            gh release create "$tag" build/VirtCam-macOS.zip --target "$GITHUB_SHA" --title "VirtCam · $tag" --notes "$notes"
+          fi
