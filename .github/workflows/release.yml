@@ -62,9 +62,13 @@ jobs:
           tag="build-$GITHUB_RUN_NUMBER"
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then tag="$GITHUB_REF_NAME"; fi
           notes="Requires macOS 14 or later. Unzip VirtCam.app and move it to Applications."
-          if [[ -z "${TEAM_ID:-}" ]]; then notes="$notes This ad-hoc build uses the separately installed OBS Virtual Camera. See the README for one-time setup."; fi
+          title="VirtCam · $tag"
+          if [[ -z "${TEAM_ID:-}" ]]; then
+            title="VirtCam · Development build $GITHUB_RUN_NUMBER"
+            notes="Development build for macOS 14+. Includes VirtCam.app and its own VirtCam camera extension. Apple Developer ID signing and notarization are not configured. Standard macOS installations cannot activate this development extension."
+          fi
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" build/VirtCam-macOS.zip --clobber
           else
-            gh release create "$tag" build/VirtCam-macOS.zip --target "$GITHUB_SHA" --title "VirtCam · $tag" --notes "$notes"
+            gh release create "$tag" build/VirtCam-macOS.zip --target "$GITHUB_SHA" --latest --title "$title" --notes "$notes"
           fi

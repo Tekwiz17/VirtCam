@@ -44,7 +44,7 @@ struct StudioView: View {
                     Text(studio.phase == .live ? "Live" : "Paused").font(.headline)
                     Text(studio.phase == .paused ? "Sending black video" : studio.label).foregroundStyle(.secondary).lineLimit(1)
                 }
-                Text("Choose “\(studio.cameraName)” in your video app.").font(.callout).foregroundStyle(.secondary)
+                Text("Choose “VirtCam” in your video app.").font(.callout).foregroundStyle(.secondary)
                 HStack {
                     Button(studio.phase == .live ? "Pause" : "Resume") { studio.togglePause() }.keyboardShortcut(.space, modifiers: [])
                     Button("Stop") { studio.stop() }

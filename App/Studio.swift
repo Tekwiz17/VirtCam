@@ -39,18 +39,6 @@ final class Studio: NSObject, ObservableObject, OSSystemExtensionRequestDelegate
     private var timer: Timer?
     private var feedURL: URL?
     private var pickingScreen = false
-    private var external = false
-    private var outgoing = Feed.black
-    var cameraName: String { external ? "OBS Virtual Camera" : "VirtCam" }
-    private func sendExternal(_ image: CIImage) {
-        var buffer: CVPixelBuffer?
-        let attrs = [kCVPixelBufferIOSurfacePropertiesKey as String: [:] as [String: Any]] as CFDictionary
-        if CVPixelBufferCreate(nil, Feed.width, Feed.height, kCVPixelFormatType_32BGRA, attrs, &buffer) == 0, let buffer {
-            Feed.context.render(image, to: buffer, bounds: Feed.bounds, colorSpace: Feed.space)
-            VCWriteFrame(buffer)
-        }
-    }
-
     func chooseFile(video: Bool) {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = video ? [.movie] : [.image]
@@ -122,15 +110,6 @@ final class Studio: NSObject, ObservableObject, OSSystemExtensionRequestDelegate
         phase = .preparing
         label = name
         setup = "Connecting camera…"
-        if Bundle.main.object(forInfoDictionaryKey: "VirtCamExternal") as? Bool == true {
-            guard VCOpenCamera() else {
-                fail(failure("This build uses OBS Virtual Camera. In OBS Studio, click Start Virtual Camera, approve its camera extension, then stop the camera and quit OBS. Return here and click Start."))
-                return
-            }
-            external = true
-            beginCapture()
-            return
-        }
         let req = OSSystemExtensionRequest.activationRequest(forExtensionWithIdentifier: "com.tekwiz17.VirtCam.Camera", queue: .main)
         activation = req
         req.delegate = self
@@ -172,8 +151,7 @@ final class Studio: NSObject, ObservableObject, OSSystemExtensionRequestDelegate
         RunLoop.main.add(t, forMode: .common)
     }
     private func tick() {
-        if phase == .paused && external { sendExternal(Feed.black); return }
-        guard phase == .live else { return }
+        guard phase == .live, let feedURL else { return }
         var image = capture?.image
         if let still, preview == nil { image = still }
         if let item = player?.currentItem {
@@ -188,18 +166,14 @@ final class Studio: NSObject, ObservableObject, OSSystemExtensionRequestDelegate
                 image = CIImage(cvPixelBuffer: p).transformed(by: track?.preferredTransform ?? .identity)
             }
         }
-        if capture != nil && image == nil { jpeg = Data(); preview = nil; outgoing = Feed.black }
+        if capture != nil && image == nil { jpeg = Data(); preview = nil }
         if let image {
             let fitted = Feed.fit(image)
-            outgoing = fitted
-            if !external {
-                guard let encoded = Feed.context.jpegRepresentation(of: fitted, colorSpace: Feed.space, options: [:]) else { fail(failure("The camera frame could not be encoded.")); return }
-                jpeg = encoded
-            }
+            guard let encoded = Feed.context.jpegRepresentation(of: fitted, colorSpace: Feed.space, options: [:]) else { fail(failure("The camera frame could not be encoded.")); return }
+            jpeg = encoded
             preview = Feed.context.createCGImage(fitted, from: Feed.bounds)
         }
-        if external { sendExternal(outgoing) }
-        else if let url = feedURL { do { try Feed.publish(jpeg, to: url) } catch { fail(error) } }
+        do { try Feed.publish(jpeg, to: feedURL) } catch { fail(error) }
     }
     func togglePause() {
         if phase == .live {
@@ -207,8 +181,6 @@ final class Studio: NSObject, ObservableObject, OSSystemExtensionRequestDelegate
             player?.pause()
             preview = nil
             jpeg = Data()
-            outgoing = Feed.black
-            if external { sendExternal(Feed.black) }
             do { if let feedURL { try Feed.publish(Data(), to: feedURL) } } catch { fail(error) }
         } else if phase == .paused {
             phase = .live
@@ -219,8 +191,6 @@ final class Studio: NSObject, ObservableObject, OSSystemExtensionRequestDelegate
     func stop() {
         generation = UUID()
         activation = nil
-        if external { VCCloseCamera(); external = false }
-        outgoing = Feed.black
         dismissPicker()
         timer?.invalidate(); timer = nil
         player?.pause(); player = nil; movie = nil; looper = nil
