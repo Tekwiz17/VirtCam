@@ -9,10 +9,6 @@ enum Feed {
     static let black = CIImage(color: .black).cropped(to: bounds)
     static let space = CGColorSpace(name: CGColorSpace.sRGB)!
     static let context = CIContext(options: [.cacheIntermediates: false])
-    static var url: URL? {
-        guard let group = Bundle.main.object(forInfoDictionaryKey: "VirtCamGroup") as? String else { return nil }
-        return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)?.appendingPathComponent("current.frame")
-    }
     static func fit(_ image: CIImage) -> CIImage {
         let r = image.extent
         guard r.width > 0, r.height > 0 else { return black }
@@ -22,18 +18,24 @@ enum Feed {
             .transformed(by: .init(translationX: (bounds.width-r.width*s)/2, y: (bounds.height-r.height*s)/2))
             .composited(over: black).cropped(to: bounds)
     }
-    // Monotonic heartbeat and image are replaced together, so readers never see partial frames.
-    static func publish(_ jpeg: Data, to url: URL) throws {
-        var time = DispatchTime.now().uptimeNanoseconds.littleEndian
-        var data = withUnsafeBytes(of: &time) { Data($0) }
-        data.append(jpeg)
-        try data.write(to: url, options: .atomic)
+    static func pixel(_ image: CIImage) -> CVPixelBuffer? {
+        let attrs = [kCVPixelBufferIOSurfacePropertiesKey as String: [:] as [String: Any]] as CFDictionary
+        var buffer: CVPixelBuffer?
+        guard CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, attrs, &buffer) == 0, let buffer else { return nil }
+        context.render(image, to: buffer, bounds: bounds, colorSpace: space)
+        return buffer
     }
-    static func read(from url: URL? = Feed.url) -> CIImage {
-        guard let url, let data = try? Data(contentsOf: url), data.count > 8 else { return black }
-        let stamp = data.withUnsafeBytes { UInt64(littleEndian: $0.loadUnaligned(as: UInt64.self)) }
-        let now = DispatchTime.now().uptimeNanoseconds
-        guard now >= stamp, now-stamp < 1_500_000_000 else { return black }
-        return CIImage(data: data.dropFirst(8)) ?? black
+}
+
+struct ReceivedFrames {
+    private var frame: CVPixelBuffer?
+    private var time: UInt64 = 0
+    mutating func update(_ pixel: CVPixelBuffer?, at now: UInt64) {
+        frame = pixel
+        time = now
+    }
+    func current(at now: UInt64) -> CVPixelBuffer? {
+        guard now >= time, now - time < 1_500_000_000 else { return nil }
+        return frame
     }
 }

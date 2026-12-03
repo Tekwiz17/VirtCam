@@ -12,7 +12,8 @@ app=build/VirtCam.app
 ext="$app/Contents/Library/SystemExtensions/com.tekwiz17.VirtCam.Camera.systemextension"
 for arch in arm64 x86_64; do
     target="$arch-apple-macos14.0"
-    xcrun swiftc -swift-version 5 -O -target "$target" App/*.swift Shared/*.swift -o "build/app-$arch"
+    xcrun clang -target "$target" -fobjc-arc -c App/CameraPort.m -o "build/port-$arch.o"
+    xcrun swiftc -swift-version 5 -O -target "$target" -import-objc-header App/CameraPort.h "build/port-$arch.o" -framework CoreMediaIO App/*.swift Shared/*.swift -o "build/app-$arch"
     xcrun swiftc -swift-version 5 -O -target "$target" Camera/main.swift Shared/*.swift -o "build/camera-$arch"
 done
 lipo -create build/app-arm64 build/app-x86_64 -output "$app/Contents/MacOS/VirtCam"

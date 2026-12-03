@@ -35,9 +35,9 @@ final class Studio: NSObject, ObservableObject, OSSystemExtensionRequestDelegate
     private var looper: AVPlayerLooper?
     private var movie: AVPlayerItemVideoOutput?
     private var still: CIImage?
-    private var jpeg = Data()
+    private var latest: CVPixelBuffer?
+    private lazy var black = Feed.pixel(Feed.black)
     private var timer: Timer?
-    private var feedURL: URL?
     private var pickingScreen = false
     func chooseFile(video: Bool) {
         let panel = NSOpenPanel()
@@ -128,9 +128,16 @@ final class Studio: NSObject, ObservableObject, OSSystemExtensionRequestDelegate
         guard activation === request else { return }
         activation = nil
         guard result == .completed else { fail(failure("Restart your Mac to finish activating VirtCam.")); return }
-        guard let url = Feed.url else { fail(failure("VirtCam could not open its shared camera container.")); return }
-        feedURL = url
-        beginCapture()
+        connectCamera(attempt: 0, id: generation)
+    }
+    private func connectCamera(attempt: Int, id: UUID) {
+        guard generation == id else { return }
+        if VCOpenCamera() { beginCapture(); return }
+        guard attempt < 40 else {
+            fail(failure("macOS activated VirtCam, but its video stream is unavailable. Reopen VirtCam and try again."))
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { self.connectCamera(attempt: attempt + 1, id: id) }
     }
     private func beginCapture() {
         let id = generation
@@ -151,7 +158,8 @@ final class Studio: NSObject, ObservableObject, OSSystemExtensionRequestDelegate
         RunLoop.main.add(t, forMode: .common)
     }
     private func tick() {
-        guard phase == .live, let feedURL else { return }
+        if phase == .paused { if let black { VCWriteFrame(black) }; return }
+        guard phase == .live else { return }
         var image = capture?.image
         if let still, preview == nil { image = still }
         if let item = player?.currentItem {
@@ -166,22 +174,22 @@ final class Studio: NSObject, ObservableObject, OSSystemExtensionRequestDelegate
                 image = CIImage(cvPixelBuffer: p).transformed(by: track?.preferredTransform ?? .identity)
             }
         }
-        if capture != nil && image == nil { jpeg = Data(); preview = nil }
+        if capture != nil && image == nil { latest = nil; preview = nil }
         if let image {
             let fitted = Feed.fit(image)
-            guard let encoded = Feed.context.jpegRepresentation(of: fitted, colorSpace: Feed.space, options: [:]) else { fail(failure("The camera frame could not be encoded.")); return }
-            jpeg = encoded
+            guard let pixel = Feed.pixel(fitted) else { fail(failure("The camera frame could not be rendered.")); return }
+            latest = pixel
             preview = Feed.context.createCGImage(fitted, from: Feed.bounds)
         }
-        do { try Feed.publish(jpeg, to: feedURL) } catch { fail(error) }
+        if let pixel = latest ?? black { VCWriteFrame(pixel) }
     }
     func togglePause() {
         if phase == .live {
             phase = .paused
             player?.pause()
             preview = nil
-            jpeg = Data()
-            do { if let feedURL { try Feed.publish(Data(), to: feedURL) } } catch { fail(error) }
+            latest = nil
+            if let black { VCWriteFrame(black) }
         } else if phase == .paused {
             phase = .live
             player?.play()
@@ -197,8 +205,8 @@ final class Studio: NSObject, ObservableObject, OSSystemExtensionRequestDelegate
         capture?.ended = nil
         stream?.stopCapture(completionHandler: { _ in })
         stream = nil; capture = nil; still = nil
-        if let feedURL { try? FileManager.default.removeItem(at: feedURL) }
-        feedURL = nil; jpeg = Data(); preview = nil; label = ""; phase = .idle
+        VCCloseCamera()
+        latest = nil; preview = nil; label = ""; phase = .idle
     }
     func fail(_ error: Error) { stop(); message = error.localizedDescription }
     private func failure(_ message: String) -> NSError {
