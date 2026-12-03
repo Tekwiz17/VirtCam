@@ -3,6 +3,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 rm -rf build
 python3 scripts/bundles.py
+xcrun swift scripts/icon.swift
+mkdir -p build/VirtCam.app/Contents/Resources
+iconutil -c icns build/VirtCam.iconset -o build/VirtCam.app/Contents/Resources/VirtCam.icns
+xcrun swiftc Tests/main.swift Shared/Feed.swift -o build/check-frames
+build/check-frames
 app=build/VirtCam.app
 ext="$app/Contents/Library/SystemExtensions/com.tekwiz17.VirtCam.Camera.systemextension"
 for arch in arm64 x86_64; do
@@ -22,5 +27,5 @@ else
     codesign --force --sign - "$app"
 fi
 codesign --verify --deep --strict "$app"
-lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/VirtCam"
+lipo "$app/Contents/MacOS/VirtCam" -verify_arch arm64 x86_64
 ditto -c -k --keepParent "$app" build/VirtCam-macOS.zip

@@ -207,7 +207,6 @@ final class Studio: NSObject, ObservableObject, OSSystemExtensionRequestDelegate
             player?.pause()
             preview = nil
             jpeg = Data()
-            capture?.image = nil
             outgoing = Feed.black
             if external { sendExternal(Feed.black) }
             do { if let feedURL { try Feed.publish(Data(), to: feedURL) } } catch { fail(error) }

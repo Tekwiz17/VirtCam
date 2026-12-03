@@ -29,7 +29,7 @@ enum Feed {
         data.append(jpeg)
         try data.write(to: url, options: .atomic)
     }
-    static func read() -> CIImage {
+    static func read(from url: URL? = Feed.url) -> CIImage {
         guard let url, let data = try? Data(contentsOf: url), data.count > 8 else { return black }
         let stamp = data.withUnsafeBytes { UInt64(littleEndian: $0.loadUnaligned(as: UInt64.self)) }
         let now = DispatchTime.now().uptimeNanoseconds
