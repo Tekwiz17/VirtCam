@@ -51,6 +51,10 @@ jobs:
           xcrun stapler staple build/VirtCam.app
           rm build/VirtCam-macOS.zip
           ditto -c -k --keepParent build/VirtCam.app build/VirtCam-macOS.zip
+      - name: Launch the packaged app through macOS Launch Services
+        run: |
+          ditto -x -k build/VirtCam-macOS.zip "$RUNNER_TEMP/launch-test"
+          xcrun swift Tests/launch.swift "$RUNNER_TEMP/launch-test/VirtCam.app"
       - uses: actions/upload-artifact@v4
         with:
           name: VirtCam-macOS
@@ -64,8 +68,8 @@ jobs:
           notes="Requires macOS 14 or later. Unzip VirtCam.app and move it to Applications."
           title="VirtCam · $tag"
           if [[ -z "${TEAM_ID:-}" ]]; then
-            title="VirtCam · Development build $GITHUB_RUN_NUMBER"
-            notes="Development build for macOS 14+. Includes VirtCam.app and its own VirtCam camera extension. Apple Developer ID signing and notarization are not configured. Standard macOS installations cannot activate this development extension."
+            title="VirtCam · Local preview $GITHUB_RUN_NUMBER"
+            notes="Local preview for macOS 14+. Preview a photo, video, screen, or window in VirtCam. Sending video to another app requires the Developer ID signed edition."
           fi
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" build/VirtCam-macOS.zip --clobber

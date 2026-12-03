@@ -10,7 +10,7 @@ Every build contains the app and its own **VirtCam** camera extension. Everythin
 
 **Signed release:** On first Start, allow VirtCam’s camera extension in System Settings. Select **VirtCam** in the receiving app. If the app was open before activation, reopen its camera picker or relaunch it.
 
-**Development build:** When Apple signing credentials are unavailable, Actions publishes a clearly labeled ad-hoc build for inspection and development. Standard macOS installations cannot activate this extension. A Developer ID signed and notarized build is required for normal distribution.
+**Local preview build:** Start, Pause, Resume, and Stop work inside VirtCam for photos, videos, windows, and screens. The preview build opens without requesting system-extension privileges. Other apps can select VirtCam only with the Developer ID signed edition. If you downloaded build 5, replace the whole app with the new release.
 
 The camera sends 1280 × 720 video at 15 fps. Sources retain their proportions. Audio stays on the microphone selected in the receiving app. Compatibility depends on the receiving app allowing virtual cameras.
 

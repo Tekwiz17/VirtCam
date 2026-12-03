@@ -19,7 +19,7 @@ def bundle(path, name, identifier, package, extra):
          LSMinimumSystemVersion="14.0", VirtCamGroup=group, **extra))
 
 bundle(app, "VirtCam", "com.tekwiz17.VirtCam", "APPL", dict(
-    CFBundleIconFile="VirtCam.icns", NSPrincipalClass="NSApplication", NSSystemExtensionUsageDescription="VirtCam adds a camera for the source you choose.",
+    VirtCamLocalPreview=not bool(os.getenv("TEAM_ID")), CFBundleIconFile="VirtCam.icns", NSPrincipalClass="NSApplication", NSSystemExtensionUsageDescription="VirtCam adds a camera for the source you choose.",
     NSCameraUsageDescription="VirtCam connects to the virtual camera output."))
 bundle(extension, "VirtCamCamera", camera_id, "SYSX", dict(
     NSSystemExtensionUsageDescription="Shares VirtCam video with your camera apps.",

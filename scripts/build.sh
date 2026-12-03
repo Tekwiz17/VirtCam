@@ -25,8 +25,8 @@ if [[ -n "${TEAM_ID:-}" ]]; then
     codesign --force --timestamp --options runtime --sign "$SIGN_ID" --entitlements build/camera.entitlements "$ext"
     codesign --force --timestamp --options runtime --sign "$SIGN_ID" --entitlements build/host.entitlements "$app"
 else
-    codesign --force --sign - --entitlements build/camera.entitlements "$ext"
-    codesign --force --sign - --entitlements build/host.entitlements "$app"
+    codesign --force --sign - "$ext"
+    codesign --force --sign - "$app"
 fi
 codesign --verify --deep --strict "$app"
 lipo "$app/Contents/MacOS/VirtCam" -verify_arch arm64 x86_64

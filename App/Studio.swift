@@ -21,6 +21,7 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
 }
 
 final class Studio: NSObject, ObservableObject, OSSystemExtensionRequestDelegate, SCContentSharingPickerObserver {
+    let localPreview = Bundle.main.object(forInfoDictionaryKey: "VirtCamLocalPreview") as? Bool == true
     enum Phase { case idle, choosing, preparing, live, paused }
     @Published var phase: Phase = .idle
     @Published var label = ""
@@ -109,6 +110,7 @@ final class Studio: NSObject, ObservableObject, OSSystemExtensionRequestDelegate
     private func prepare(_ name: String) {
         phase = .preparing
         label = name
+        if localPreview { beginCapture(); return }
         setup = "Connecting camera…"
         let req = OSSystemExtensionRequest.activationRequest(forExtensionWithIdentifier: "com.tekwiz17.VirtCam.Camera", queue: .main)
         activation = req
@@ -158,7 +160,7 @@ final class Studio: NSObject, ObservableObject, OSSystemExtensionRequestDelegate
         RunLoop.main.add(t, forMode: .common)
     }
     private func tick() {
-        if phase == .paused { if let black { VCWriteFrame(black) }; return }
+        if phase == .paused { if !localPreview, let black { VCWriteFrame(black) }; return }
         guard phase == .live else { return }
         var image = capture?.image
         if let still, preview == nil { image = still }
@@ -181,7 +183,7 @@ final class Studio: NSObject, ObservableObject, OSSystemExtensionRequestDelegate
             latest = pixel
             preview = Feed.context.createCGImage(fitted, from: Feed.bounds)
         }
-        if let pixel = latest ?? black { VCWriteFrame(pixel) }
+        if !localPreview, let pixel = latest ?? black { VCWriteFrame(pixel) }
     }
     func togglePause() {
         if phase == .live {
@@ -189,7 +191,7 @@ final class Studio: NSObject, ObservableObject, OSSystemExtensionRequestDelegate
             player?.pause()
             preview = nil
             latest = nil
-            if let black { VCWriteFrame(black) }
+            if !localPreview, let black { VCWriteFrame(black) }
         } else if phase == .paused {
             phase = .live
             player?.play()

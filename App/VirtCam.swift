@@ -41,10 +41,10 @@ struct StudioView: View {
             } else if running {
                 HStack {
                     Circle().fill(studio.phase == .live ? Color.green : Color.orange).frame(width: 8, height: 8)
-                    Text(studio.phase == .live ? "Live" : "Paused").font(.headline)
-                    Text(studio.phase == .paused ? "Sending black video" : studio.label).foregroundStyle(.secondary).lineLimit(1)
+                    Text(studio.phase == .paused ? "Paused" : (studio.localPreview ? "Preview" : "Live")).font(.headline)
+                    Text(studio.phase == .paused ? (studio.localPreview ? "Black preview" : "Sending black video") : studio.label).foregroundStyle(.secondary).lineLimit(1)
                 }
-                Text("Choose “VirtCam” in your video app.").font(.callout).foregroundStyle(.secondary)
+                Text(studio.localPreview ? "Local preview only. Sharing to other apps requires the signed edition." : "Choose “VirtCam” in your video app.").font(.callout).foregroundStyle(.secondary)
                 HStack {
                     Button(studio.phase == .live ? "Pause" : "Resume") { studio.togglePause() }.keyboardShortcut(.space, modifiers: [])
                     Button("Stop") { studio.stop() }
@@ -56,8 +56,8 @@ struct StudioView: View {
             } else {
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Camera off").font(.headline)
-                        Text("Share a photo, video, or screen.").font(.callout).foregroundStyle(.secondary)
+                        Text(studio.localPreview ? "Local preview" : "Camera off").font(.headline)
+                        Text(studio.localPreview ? "Preview on this Mac only." : "Share a photo, video, or screen.").font(.callout).foregroundStyle(.secondary)
                     }
                     Spacer()
                     Button("Start") { studio.phase = .choosing }.buttonStyle(.borderedProminent).controlSize(.large).keyboardShortcut(.defaultAction)
